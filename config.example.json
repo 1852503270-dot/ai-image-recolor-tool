@@ -1,0 +1,25 @@
+{
+  "port": 8766,
+  "ai_backend": "doubao",
+  "ai": {
+    "doubao": {
+      "api_key": "",
+      "model": "doubao-seedream-4-0-250828",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3/images/generations"
+    },
+    "openai": {
+      "api_key": "",
+      "model": "gpt-image-1",
+      "base_url": "https://api.openai.com/v1/images/edits"
+    },
+    "gemini": {
+      "api_key": "",
+      "model": "gemini-2.5-flash-image",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/models"
+    }
+  },
+  "local": {
+    "hue_tolerance": 18,
+    "highlight_blend": 0.35
+  }
+}
