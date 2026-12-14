@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garment Recolor Tool</title>
+<style>
+:root{
+  --bg:#f4f5fa;--card:#ffffff;--line:#e6e8f0;--txt:#1c2130;--sub:#69708a;
+  --acc:#4f46e5;--acc2:#7c3aed;--grad:linear-gradient(135deg,#4f46e5,#7c3aed);
+  --ok:#0d9f6e;--err:#e0245e;--radius:14px;--shadow:0 1px 3px rgba(28,33,48,.06),0 8px 24px rgba(28,33,48,.05);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:14px/1.6 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--txt)}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#c9cde0;border-radius:9px}::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:12px;padding:12px 22px;background:rgba(255,255,255,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px}
+.logo .mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(79,70,229,.35)}
+.logo h1{font-size:17px;letter-spacing:.5px}
+.logo .ver{font-size:11px;color:var(--sub);background:#eef0f7;padding:1px 8px;border-radius:10px;margin-left:2px}
+.topbar .spacer{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 12px;border-radius:20px;border:1px solid var(--line);color:var(--sub);background:#fff}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:#b6bccf}
+.chip.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(13,159,110,.15)}
+.chip.warn .dot{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.15)}
+
+/* ---------- layout ---------- */
+.layout{display:flex;gap:18px;max-width:1280px;margin:0 auto;padding:18px 22px 60px;align-items:flex-start}
+.col-l{width:430px;flex-shrink:0;display:flex;flex-direction:column;gap:14px}
+.col-r{flex:1;min-width:0;position:sticky;top:70px}
+@media(max-width:960px){.layout{flex-direction:column}.col-l{width:100%}.col-r{position:static;width:100%}}
+
+/* ---------- cards ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+.step{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.step .n{width:22px;height:22px;border-radius:50%;background:var(--grad);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.step b{font-size:14.5px}
+.step .hint{font-size:12px;color:var(--sub);margin-left:auto}
+
+/* ---------- upload ---------- */
+.drop{position:relative;border:2px dashed #cdd2e4;border-radius:12px;padding:26px 16px;text-align:center;color:var(--sub);cursor:pointer;transition:.18s;background:#fafbff}
+.drop:hover,.drop.on{border-color:var(--acc);background:#f3f2ff}
+.drop svg{width:34px;height:34px;margin-bottom:6px;color:#9aa0bd}
+.drop.on svg{color:var(--acc)}
+.drop p{font-size:13.5px}
+.drop p b{color:var(--acc)}
+.drop .fmt{font-size:11.5px;color:#9aa0bd;margin-top:2px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:10px;margin-top:12px}
+.thumb{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);cursor:default}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .x{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;border:0;font-size:13px;line-height:18px;text-align:center;cursor:pointer;opacity:0;transition:.15s}
+.thumb:hover .x{opacity:1}
+.thumb .x:hover{background:var(--err)}
+
+/* ---------- engine / mode cards ---------- */
+.opts{display:flex;flex-direction:column;gap:10px}
+.optrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt{position:relative;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;transition:.15s;background:#fff}
+.opt:hover{border-color:#b9b4f5}
+.opt.on{border-color:var(--acc);background:#f5f4ff;box-shadow:0 0 0 3px rgba(79,70,229,.10)}
+.opt b{display:flex;align-items:center;gap:6px;font-size:13.5px}
+.opt span{display:block;font-size:12px;color:var(--sub);margin-top:3px;line-height:1.5}
+.opt .tag{font-size:10.5px;padding:1px 7px;border-radius:9px;background:#eef0f7;color:var(--sub);font-weight:600}
+.opt.on .tag{background:#e2e0ff;color:var(--acc)}
+.opt .tick{position:absolute;top:9px;right:9px;width:16px;height:16px;border-radius:50%;background:var(--grad);opacity:0;transition:.15s}
+.opt .tick svg{width:9px;height:9px;margin:3.5px auto;display:block;color:#fff}
+.opt.on .tick{opacity:1}
+.sect{font-size:12px;color:var(--sub);margin:10px 0 6px;font-weight:600}
+
+/* ---------- swatches ---------- */
+.swatches{display:flex;flex-wrap:wrap;gap:9px}
+.sw{position:relative;width:32px;height:32px;border-radius:50%;cursor:pointer;border:2px solid #fff;box-shadow:0 0 0 1px #d6dae8,0 2px 5px rgba(28,33,48,.12);transition:.15s}
+.sw:hover{transform:scale(1.15)}
+.sw.on{box-shadow:0 0 0 2.5px var(--acc),0 3px 8px rgba(79,70,229,.35);transform:scale(1.12)}
+.sw.on::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+.custom{display:flex;gap:8px;margin-top:12px}
+.custom input{padding:8px 11px;border:1px solid var(--line);border-radius:9px;font-size:13px;outline:none;transition:.15s;background:#fafbff}
+.custom input:focus{border-color:var(--acc);background:#fff}
+.custom input:first-child{width:120px}
+.custom input:nth-child(2){width:118px;font-family:Consolas,monospace}
+
+/* ---------- advanced options ---------- */
+details summary{cursor:pointer;font-size:12.5px;color:var(--sub);user-select:none;padding:4px 0}
+details summary:hover{color:var(--acc)}
+.adv{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:12.5px;color:var(--sub)}
+.adv label{display:flex;align-items:center;gap:7px}
+.adv input[type=text]{width:92px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-family:Consolas,monospace}
+.adv input[type=range]{width:96px;accent-color:var(--acc)}
+.adv select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--txt)}
+.adv b{color:var(--txt);min-width:20px}
+
+/* ---------- start button / progress ---------- */
+.go{width:100%;padding:13px;border:0;border-radius:12px;background:var(--grad);color:#fff;font-size:15px;font-weight:700;letter-spacing:1px;cursor:pointer;transition:.18s;box-shadow:0 4px 14px rgba(79,70,229,.35);display:flex;align-items:center;justify-content:center;gap:8px}
+.go:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 20px rgba(79,70,229,.45)}
+.go:disabled{opacity:.65;cursor:not-allowed;letter-spacing:0}
+.spinner{width:16px;height:16px;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress-wrap{display:none;margin-top:12px}
+.progress-top{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:5px}
+.progress{height:7px;background:#e8eaf3;border-radius:7px;overflow:hidden}
+.progress .bar{height:100%;width:0;background:var(--grad);border-radius:7px;transition:width .3s}
+
+/* ---------- results ---------- */
+.res-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.res-head b{font-size:15px}
+.res-head .count{font-size:12px;color:var(--sub);background:#eef0f7;padding:2px 10px;border-radius:10px}
+.res-head .clr{margin-left:auto;font-size:12px;color:var(--sub);cursor:pointer;border:0;background:none}
+.res-head .clr:hover{color:var(--err)}
+.empty{text-align:center;color:#9aa0bd;padding:70px 20px;border:1.5px dashed #d6dae8;border-radius:var(--radius);background:rgba(255,255,255,.55)}
+.empty svg{width:46px;height:46px;margin-bottom:12px;color:#c3c8dd}
+.empty p{font-size:13.5px}
+.res{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:14px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);animation:pop .25s ease}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.cmp{position:relative;aspect-ratio:1;overflow:hidden;cursor:ew-resize;user-select:none;background:#f0f1f6}
+.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.cmp .before{position:absolute;top:0;left:0;height:100%;width:50%;overflow:hidden}
+.cmp .before img{width:auto;height:100%;max-width:none}
+.cmp .bar{position:absolute;top:0;bottom:0;left:50%;width:2.5px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.15),0 0 8px rgba(0,0,0,.25);pointer-events:none}
+.cmp .knob{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35);pointer-events:none;display:flex;align-items:center;justify-content:center;gap:1.5px}
+.cmp .knob::before,.cmp .knob::after{content:"";width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.cmp .knob::before{border-right:5px solid #6b7280}
+.cmp .knob::after{border-left:5px solid #6b7280}
+.cmp .lb{position:absolute;bottom:6px;font-size:10.5px;padding:1px 8px;border-radius:9px;background:rgba(0,0,0,.45);color:#fff;pointer-events:none}
+.cmp .lb.l{left:6px}.cmp .lb.r{right:6px}
+.meta{display:flex;align-items:center;gap:8px;padding:9px 11px;border-top:1px solid var(--line)}
+.meta .cname{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta .cname .dot{width:13px;height:13px;border-radius:50%;flex-shrink:0;border:1px solid rgba(0,0,0,.12)}
+.meta .dl{margin-left:auto;font-size:12px;color:var(--acc);text-decoration:none;border:1px solid #d9d6ff;border-radius:8px;padding:4px 11px;transition:.15s;flex-shrink:0}
+.meta .dl:hover{background:#f1efff}
+.item.bad{border-color:#f3c1d0}
+.bad .errbody{padding:12px;font-size:12px;color:var(--err);line-height:1.5;word-break:break-all}
+.bad .meta{border-top:0;color:var(--err)}
+
+/* ---------- settings dialog ---------- */
+dialog{border:0;border-radius:16px;padding:22px;width:460px;box-shadow:0 24px 60px rgba(28,33,48,.25)}
+dialog::backdrop{background:rgba(20,23,40,.45);backdrop-filter:blur(3px)}
+dialog h3{font-size:16px;margin-bottom:4px}
+dialog .dtip{font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6}
+.krow{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:13px}
+.krow label{width:78px;color:var(--sub);flex-shrink:0}
+.krow input,.krow select{flex:1;padding:8px 11px;border:1px solid var(--line);border-radius:9px;font-size:13px;outline:none}
+.krow input:focus,.krow select:focus{border-color:var(--acc)}
+.dfoot{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
+.btn{border:0;border-radius:9px;padding:8px 18px;font-size:13.5px;cursor:pointer;font-weight:600}
+.btn.ghost{background:#eef0f7;color:var(--txt)}
+.btn.primary{background:var(--grad);color:#fff}
+
+/* ---------- toast ---------- */
+.toasts{position:fixed;top:64px;right:20px;z-index:99;display:flex;flex-direction:column;gap:9px}
+.toast{display:flex;align-items:center;gap:9px;background:#fff;border-radius:11px;box-shadow:0 8px 28px rgba(28,33,48,.18);padding:11px 16px;font-size:13px;min-width:220px;max-width:340px;animation:slidein .25s ease;border-left:4px solid var(--acc)}
+.toast.ok{border-left-color:var(--ok)}.toast.err{border-left-color:var(--err)}
+.toast .ic{width:18px;height:18px;flex-shrink:0}
+@keyframes slidein{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.toast.out{animation:slideout .3s ease forwards}
+@keyframes slideout{to{opacity:0;transform:translateX(24px)}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">
+    <div class="mark">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+    </div>
+    <h1>Garment Recolor Tool</h1>
+    <span class="ver">v1.1</span>
+  </div>
+  <div class="spacer"></div>
+  <div class="chip" id="chipSrv"><span class="dot"></span><span id="chipSrvTxt">Connecting…</span></div>
+  <div class="chip" id="chipKey" title="AI engine key status"><span class="dot"></span><span id="chipKeyTxt">AI key not set</span></div>
+  <button class="btn ghost" style="padding:6px 14px" onclick="openCfg()">⚙ Settings</button>
+</div>
+
+<div class="layout">
+  <div class="col-l">
+
+    <div class="card">
+      <div class="step"><span class="n">1</span><b>Upload garment photos</b><span class="hint">multi-select</span></div>
+      <div class="drop" id="drop">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+        <p><b>Click to browse</b> or drop images here</p>
+        <div class="fmt">jpg / png / webp supported, max 20MB each</div>
+      </div>
+      <input type="file" id="fileInput" multiple accept="image/*" hidden>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+
+    <div class="card">
+      <div class="step"><span class="n">2</span><b>Engine &amp; scope</b></div>
+      <div class="opts">
+        <div class="optrow" id="engines">
+          <div class="opt on" data-v="local">
+            <b>Local fast recolor <span class="tag">no key</span></b>
+            <span>OpenCV, instant results — best for white/solid-background product shots</span>
+            <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          </div>
+          <div class="opt" data-v="ai">
+            <b>AI smart recolor <span class="tag">key needed</span></b>
+            <span>Generative instruction-level editing — best for model shots / complex backgrounds</span>
+            <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          </div>
+        </div>
+        <div class="sect">Recolor scope</div>
+        <div class="optrow" id="modes">
+          <div class="opt on" data-v="base">
+            <b>Base color only</b>
+            <span>Prints keep their original colors, shapes untouched</span>
+            <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          </div>
+          <div class="opt" data-v="full">
+            <b>Full garment (prints follow)</b>
+            <span>Base and prints both move into the target color family</span>
+            <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          </div>
+        </div>
+        <details id="advBox">
+          <summary>Advanced options</summary>
+          <div class="adv" id="advLocal">
+            <label>Tolerance <input type="range" id="tol" min="8" max="40" value="18"><b id="tolV">18</b></label>
+            <label>Source <input type="text" id="srcHex" placeholder="auto"></label>
+            <label>Background <input type="text" id="bgHex" placeholder="auto"></label>
+          </div>
+          <div class="adv" id="advAI" style="display:none">
+            <label>AI backend <select id="backend"><option value="doubao">Doubao Seedream</option><option value="openai">OpenAI</option><option value="gemini">Gemini</option></select></label>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="step"><span class="n">3</span><b>Pick target colors</b><span class="hint">multi-select = one output per color</span></div>
+      <div class="swatches" id="swatches"></div>
+      <div class="custom">
+        <input id="cName" placeholder="Color name, e.g. army green">
+        <input id="cHex" placeholder="#4B5320">
+        <button class="btn ghost" onclick="addCustom()">＋Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <button class="go" id="go" onclick="run()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        Start recoloring
+      </button>
+      <div class="progress-wrap" id="progWrap">
+        <div class="progress-top"><span id="progTxt">Processing 0/0</span><span id="progPct">0%</span></div>
+        <div class="progress"><div class="bar" id="progBar"></div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="col-r">
+    <div class="card">
+      <div class="res-head">
+        <b>Results</b><span class="count" id="resCount">0 items</span>
+        <button class="clr" onclick="clearRes()" id="clrBtn" style="display:none">Clear</button>
+      </div>
+      <div class="empty" id="emptyBox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+        <p>Upload images and pick colors — results will appear here</p>
+        <p style="font-size:12px;margin-top:4px;color:#b0b5cc">Drag a result card left/right to compare before / after</p>
+      </div>
+      <div class="res" id="res"></div>
+    </div>
+  </div>
+</div>
+
+<dialog id="cfgDlg">
+  <h3>API Key Settings</h3>
+  <div class="dtip">Keys are stored only in your local config.json — never uploaded to any server. Configure any one provider to enable the AI engine; the local engine works without any key.</div>
+  <div class="krow"><label>Default</label><select id="cfgBackend"><option value="doubao">Doubao Seedream</option><option value="openai">OpenAI</option><option value="gemini">Gemini</option></select></div>
+  <div class="krow"><label>Doubao</label><input id="kDoubao" placeholder="Volcengine Ark API key (recommended)"></div>
+  <div class="krow"><label>OpenAI</label><input id="kOpenai" placeholder="sk-..."></div>
+  <div class="krow"><label>Gemini</label><input id="kGemini" placeholder="AIza..."></div>
+  <div class="dfoot">
+    <button class="btn ghost" onclick="cfgDlg.close()">Cancel</button>
+    <button class="btn primary" onclick="saveCfg()">Save</button>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+const PRESETS=[["White","#FFFFFF"],["Cream","#F5F0E6"],["Light gray","#D9D9D9"],["Dark gray","#4A4A4A"],["Black","#1A1A1A"],["Khaki","#C3B091"],["Camel","#C19A6B"],["Coffee","#6F4E37"],["Army green","#4B5320"],["Olive","#808000"],["Matcha","#B7C68B"],["Haze blue","#7A9EBF"],["Navy","#1F2A44"],["Denim","#376BAF"],["Sky blue","#A7C7E7"],["Teal","#2E8B9A"],["Wine red","#7B1E2B"],["Brick","#B04A3A"],["Red","#C8102E"],["Coral","#F88379"],["Pink","#F4C2C2"],["Amber","#E0A526"],["Mustard","#C8A415"],["Purple","#6A4C93"]];
+let files=[],engine="local",mode="base",picked={},running=false,resCount=0;
+const $=id=>document.getElementById(id);
+
+/* ---------- swatches ---------- */
+function buildSwatches(){
+  PRESETS.forEach(([n,h])=>{
+    const d=document.createElement("div");
+    d.className="sw"+(picked[n]===h?" on":"");
+    d.style.background=h;d.title=n+" "+h;d.dataset.n=n;d.dataset.h=h;
+    d.onclick=()=>toggleSw(d,n,h);
+    $("swatches").appendChild(d);
+  });
+  // restore custom colors
+  Object.entries(picked).forEach(([n,h])=>{
+    if(!PRESETS.some(p=>p[0]===n)) addSwEl(n,h,true);
+  });
+}
+function toggleSw(el,n,h){
+  if(el.classList.contains("on")){el.classList.remove("on");delete picked[n]}
+  else{el.classList.add("on");picked[n]=h}
+  savePrefs();
+}
+function addSwEl(n,h,on){
+  const d=document.createElement("div");
+  d.className="sw"+(on?" on":"");d.style.background=h;d.title=n+" "+h;
+  d.onclick=()=>toggleSw(d,n,h);
+  $("swatches").appendChild(d);
+  if(on)picked[n]=h;
+}
+function addCustom(){
+  const n=$("cName").value.trim(),h=$("cHex").value.trim();
+  if(!/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(h)){toast("Invalid hex format, e.g. #4B5320","err");return}
+  if(!n){toast("Please enter a color name","err");return}
+  if(picked[n]!==undefined && document.querySelector(`.sw[title="${n} ${picked[n]}"]`)){toast("This color already exists","err");return}
+  addSwEl(n,h,true);savePrefs();
+  $("cName").value="";$("cHex").value="";
+  toast(`Added ${n}`,"ok");
+}
+
+/* ---------- upload ---------- */
+const drop=$("drop");
+drop.onclick=()=>$("fileInput").click();
+$("fileInput").onchange=e=>{addFiles(e.target.files);e.target.value=""};
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("on")}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("on")}));
+drop.addEventListener("drop",e=>addFiles(e.dataTransfer.files));
+function addFiles(fl){
+  let n=0;
+  for(const f of fl){
+    if(!f.type.startsWith("image/")){toast(`Skipped non-image: ${f.name}`,"err");continue}
+    if(f.size>20*1024*1024){toast(`Over 20MB: ${f.name}`,"err");continue}
+    files.push(f);n++;
+    const d=document.createElement("div");d.className="thumb";d.dataset.fname=f.name;
+    d.innerHTML=`<img src="${URL.createObjectURL(f)}"><button class="x">×</button>`;
+    d.querySelector(".x").onclick=()=>{files=files.filter(x=>x!==f);d.remove()};
+    $("thumbs").appendChild(d);
+  }
+  if(n)toast(`Added ${n} image${n>1?"s":""}`,"ok");
+}
+
+/* ---------- engine / mode switching ---------- */
+function bindOpts(boxId,cb){
+  document.querySelectorAll(`#${boxId} .opt`).forEach(t=>t.onclick=()=>{
+    document.querySelectorAll(`#${boxId} .opt`).forEach(x=>x.classList.remove("on"));
+    t.classList.add("on");cb(t.dataset.v);savePrefs();
+  });
+}
+bindOpts("engines",v=>{engine=v;$("advAI").style.display=v==="ai"?"flex":"none";$("advLocal").style.display=v==="local"?"flex":"none"});
+bindOpts("modes",v=>mode=v);
+$("tol").oninput=e=>{$("tolV").textContent=e.target.value};
+
+/* ---------- progress ---------- */
+function setProgress(done,total){
+  if(total<=0)return;
+  $("progWrap").style.display="block";
+  const p=Math.round(done/total*100);
+  $("progTxt").textContent=`Processing ${done}/${total}`;
+  $("progPct").textContent=p+"%";
+  $("progBar").style.width=p+"%";
+}
+
+/* ---------- main flow ---------- */
+async function run(){
+  if(running)return;
+  if(!files.length){toast("Upload a garment photo first","err");return}
+  const colors=Object.entries(picked).map(([name,hex])=>({name,hex}));
+  if(!colors.length){toast("Pick at least one target color","err");return}
+  running=true;
+  const btn=$("go");
+  btn.disabled=true;
+  btn.innerHTML=`<div class="spinner"></div> Processing…`;
+  setProgress(0,files.length);
+  let okCnt=0,failCnt=0;
+  for(let i=0;i<files.length;i++){
+    const fd=new FormData();
+    fd.append("files",files[i]);
+    fd.append("colors",JSON.stringify(colors));
+    fd.append("engine",engine);fd.append("mode",mode);
+    fd.append("tolerance",$("tol").value);
+    fd.append("src_hex",$("srcHex").value.trim());
+    fd.append("bg_hex",$("bgHex").value.trim());
+    fd.append("highlight","0.35");
+    fd.append("backend",$("backend").value);
+    try{
+      const r=await fetch("/api/recolor",{method:"POST",body:fd});
+      const d=await r.json();
+      if(d.ok){(d.results||[]).forEach(x=>{x.ok?okCnt++:failCnt++;render(x)})}
+      else{failCnt++;render({ok:false,src:files[i].name,error:d.error||"request failed"})}
+    }catch(e){failCnt++;render({ok:false,src:files[i].name,error:"service error: "+e.message})}
+    setProgress(i+1,files.length);
+  }
+  running=false;btn.disabled=false;
+  btn.innerHTML=`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg> Start recoloring`;
+  setTimeout(()=>{$("progWrap").style.display="none"},1200);
+  if(failCnt===0)toast(`All done: ${okCnt} recolored image${okCnt>1?"s":""} generated`,"ok");
+  else if(okCnt===0)toast(`All failed (${failCnt}) — see the error note on each card`,"err");
+  else toast(`Done: ${okCnt} succeeded, ${failCnt} failed`,"err");
+}
+
+/* ---------- result rendering ---------- */
+function render(r){
+  $("emptyBox").style.display="none";
+  resCount++;$("resCount").textContent=resCount+" items";
+  $("clrBtn").style.display="inline";
+  const d=document.createElement("div");
+  if(r.ok){
+    d.className="item";
+    d.innerHTML=`
+      <div class="cmp" data-src="${r.src_url||""}">
+        <img class="after" src="${r.url}">
+        ${r.src_url?`<div class="before"><img src="${r.src_url}"></div><div class="bar"></div><div class="knob"></div><span class="lb l">Before</span><span class="lb r">After</span>`:""}
+      </div>
+      <div class="meta">
+        <span class="cname"><span class="dot" style="background:${r.hex}"></span>${r.color}</span>
+        <a class="dl" href="${r.url}" download="${r.file}">Download</a>
+      </div>`;
+    const cmp=d.querySelector(".cmp"),before=d.querySelector(".before"),bar=d.querySelector(".bar"),knob=d.querySelector(".knob");
+    if(cmp&&before){
+      let drag=false;
+      const setX=cx=>{
+        const rect=cmp.getBoundingClientRect();
+        let x=Math.max(3,Math.min(97,(cx-rect.left)/rect.width*100));
+        before.style.width=x+"%";bar.style.left=x+"%";knob.style.left=x+"%";
+      };
+      cmp.addEventListener("pointerdown",e=>{drag=true;cmp.setPointerCapture(e.pointerId);setX(e.clientX)});
+      cmp.addEventListener("pointermove",e=>{if(drag)setX(e.clientX)});
+      cmp.addEventListener("pointerup",()=>drag=false);
+      // original image failed to load -> degrade to result-only display
+      const bimg=before.querySelector("img");
+      bimg.onerror=()=>{before.remove();const b=cmp.querySelector(".bar");b&&b.remove();const k=cmp.querySelector(".knob");k&&k.remove();cmp.querySelectorAll(".lb").forEach(x=>x.remove());cmp.style.cursor="default"};
+    }
+  }else{
+    d.className="item bad";
+    d.innerHTML=`<div class="errbody">${(r.src||"")}${r.color?" → "+r.color:""}: ${r.error||"processing failed"}</div>
+      <div class="meta"><span>✕ Failed</span></div>`;
+  }
+  $("res").appendChild(d);
+  d.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function clearRes(){$("res").innerHTML="";resCount=0;$("resCount").textContent="0 items";$("clrBtn").style.display="none";$("emptyBox").style.display="block"}
+
+/* ---------- settings ---------- */
+async function openCfg(){
+  const cfg=await (await fetch("/api/config")).json();
+  $("cfgBackend").value=cfg.ai_backend||"doubao";
+  $("kDoubao").value=(cfg.ai&&cfg.ai.doubao&&cfg.ai.doubao.api_key)||"";
+  $("kOpenai").value=(cfg.ai&&cfg.ai.openai&&cfg.ai.openai.api_key)||"";
+  $("kGemini").value=(cfg.ai&&cfg.ai.gemini&&cfg.ai.gemini.api_key)||"";
+  $("cfgDlg").showModal();
+}
+async function saveCfg(){
+  await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    ai_backend:$("cfgBackend").value,
+    ai:{doubao:{api_key:$("kDoubao").value.trim()},openai:{api_key:$("kOpenai").value.trim()},gemini:{api_key:$("kGemini").value.trim()}}
+  })});
+  $("cfgDlg").close();toast("Settings saved","ok");health();
+}
+
+/* ---------- status / toast / prefs ---------- */
+async function health(){
+  try{
+    const d=await (await fetch("/api/health")).json();
+    $("chipSrv").className="chip on";$("chipSrvTxt").textContent="Server running";
+    $("chipKey").className="chip "+(d.ai_key_ready?"on":"warn");
+    $("chipKeyTxt").textContent=d.ai_key_ready?`AI key set (${d.backend})`:"AI key not set · local engine available";
+  }catch(e){$("chipSrv").className="chip warn";$("chipSrvTxt").textContent="Server not connected"}
+}
+function toast(msg,type){
+  const d=document.createElement("div");
+  d.className="toast "+(type||"");
+  const ic=type==="ok"?"✓":type==="err"?"✕":"ℹ";
+  d.innerHTML=`<span class="ic" style="color:var(--${type==="ok"?"ok":type==="err"?"err":"acc"});font-weight:800">${ic}</span><span>${msg}</span>`;
+  $("toasts").appendChild(d);
+  setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),320)},3000);
+}
+function savePrefs(){
+  try{localStorage.setItem("rc_prefs",JSON.stringify({engine,mode,picked,tol:$("tol").value}))}catch(e){}
+}
+function loadPrefs(){
+  try{
+    const p=JSON.parse(localStorage.getItem("rc_prefs")||"{}");
+    if(p.engine){engine=p.engine;document.querySelectorAll("#engines .opt").forEach(x=>x.classList.toggle("on",x.dataset.v===engine));$("advAI").style.display=engine==="ai"?"flex":"none";$("advLocal").style.display=engine==="local"?"flex":"none"}
+    if(p.mode){mode=p.mode;document.querySelectorAll("#modes .opt").forEach(x=>x.classList.toggle("on",x.dataset.v===mode))}
+    if(p.picked)picked=p.picked;
+    if(p.tol){$("tol").value=p.tol;$("tolV").textContent=p.tol}
+  }catch(e){}
+}
+loadPrefs();
+buildSwatches();
+health();
+setInterval(health,30000);
+</script>
+</body>
+</html>
