@@ -1,0 +1,30 @@
+# secrets & personal data — never commit
+.env
+*.key
+*.pem
+*.p12
+
+# login state / browser profiles
+cookies/
+profile/
+user_data/
+*.cookie
+
+# local data & outputs
+data/
+output/
+*.db
+*.sqlite
+*.sqlite3
+
+# logs & cache
+*.log
+logs/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
