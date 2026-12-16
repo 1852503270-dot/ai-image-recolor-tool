@@ -272,7 +272,7 @@ dialog .dtip{font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6}
 
 <dialog id="cfgDlg">
   <h3>API Key Settings</h3>
-  <div class="dtip">Keys are stored only in your local config.json — never uploaded to any server. Configure any one provider to enable the AI engine; the local engine works without any key.</div>
+  <div class="dtip">Keys are stored only in your local config.json — never uploaded to any server. Keys are never displayed once saved; leave a field blank to keep the stored key. The local engine works without any key.</div>
   <div class="krow"><label>Default</label><select id="cfgBackend"><option value="doubao">Doubao Seedream</option><option value="openai">OpenAI</option><option value="gemini">Gemini</option></select></div>
   <div class="krow"><label>Doubao</label><input id="kDoubao" placeholder="Volcengine Ark API key (recommended)"></div>
   <div class="krow"><label>OpenAI</label><input id="kOpenai" placeholder="sk-..."></div>
@@ -414,17 +414,21 @@ function render(r){
   const d=document.createElement("div");
   if(r.ok){
     d.className="item";
-    d.innerHTML=`
-      <div class="cmp" data-src="${r.src_url||""}">
-        <img class="after" src="${r.url}">
-        ${r.src_url?`<div class="before"><img src="${r.src_url}"></div><div class="bar"></div><div class="knob"></div><span class="lb l">Before</span><span class="lb r">After</span>`:""}
-      </div>
-      <div class="meta">
-        <span class="cname"><span class="dot" style="background:${r.hex}"></span>${r.color}</span>
-        <a class="dl" href="${r.url}" download="${r.file}">Download</a>
-      </div>`;
-    const cmp=d.querySelector(".cmp"),before=d.querySelector(".before"),bar=d.querySelector(".bar"),knob=d.querySelector(".knob");
-    if(cmp&&before){
+    const cmp=document.createElement("div");
+    cmp.className="cmp";cmp.dataset.src=r.src_url||"";
+    const after=document.createElement("img");after.className="after";after.src=r.url||"";
+    cmp.appendChild(after);
+    if(r.src_url){
+      const before=document.createElement("div");before.className="before";
+      const bimg=document.createElement("img");bimg.src=r.src_url;
+      before.appendChild(bimg);
+      const bar=document.createElement("div");bar.className="bar";
+      const knob=document.createElement("div");knob.className="knob";
+      const lbL=document.createElement("span");lbL.className="lb l";lbL.textContent="Before";
+      const lbR=document.createElement("span");lbR.className="lb r";lbR.textContent="After";
+      cmp.append(before,bar,knob,lbL,lbR);
+      // original image failed to load -> degrade to result-only display
+      bimg.onerror=()=>{before.remove();bar.remove();knob.remove();lbL.remove();lbR.remove();cmp.style.cursor="default"};
       let drag=false;
       const setX=cx=>{
         const rect=cmp.getBoundingClientRect();
@@ -434,14 +438,23 @@ function render(r){
       cmp.addEventListener("pointerdown",e=>{drag=true;cmp.setPointerCapture(e.pointerId);setX(e.clientX)});
       cmp.addEventListener("pointermove",e=>{if(drag)setX(e.clientX)});
       cmp.addEventListener("pointerup",()=>drag=false);
-      // original image failed to load -> degrade to result-only display
-      const bimg=before.querySelector("img");
-      bimg.onerror=()=>{before.remove();const b=cmp.querySelector(".bar");b&&b.remove();const k=cmp.querySelector(".knob");k&&k.remove();cmp.querySelectorAll(".lb").forEach(x=>x.remove());cmp.style.cursor="default"};
     }
+    d.appendChild(cmp);
+    const meta=document.createElement("div");meta.className="meta";
+    const cname=document.createElement("span");cname.className="cname";
+    const dot=document.createElement("span");dot.className="dot";
+    if(/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(r.hex||""))dot.style.background=r.hex;
+    cname.append(dot,document.createTextNode(r.color||""));
+    const dl=document.createElement("a");dl.className="dl";dl.href=r.url||"";dl.download=r.file||"";dl.textContent="Download";
+    meta.append(cname,dl);
+    d.appendChild(meta);
   }else{
     d.className="item bad";
-    d.innerHTML=`<div class="errbody">${(r.src||"")}${r.color?" → "+r.color:""}: ${r.error||"processing failed"}</div>
-      <div class="meta"><span>✕ Failed</span></div>`;
+    const err=document.createElement("div");err.className="errbody";
+    err.textContent=`${r.src||""}${r.color?" → "+r.color:""}: ${r.error||"processing failed"}`;
+    const meta=document.createElement("div");meta.className="meta";
+    meta.textContent="✕ Failed";
+    d.append(err,meta);
   }
   $("res").appendChild(d);
   d.scrollIntoView({behavior:"smooth",block:"nearest"});
@@ -452,9 +465,15 @@ function clearRes(){$("res").innerHTML="";resCount=0;$("resCount").textContent="
 async function openCfg(){
   const cfg=await (await fetch("/api/config")).json();
   $("cfgBackend").value=cfg.ai_backend||"doubao";
-  $("kDoubao").value=(cfg.ai&&cfg.ai.doubao&&cfg.ai.doubao.api_key)||"";
-  $("kOpenai").value=(cfg.ai&&cfg.ai.openai&&cfg.ai.openai.api_key)||"";
-  $("kGemini").value=(cfg.ai&&cfg.ai.gemini&&cfg.ai.gemini.api_key)||"";
+  const ai=cfg.ai||{};
+  // the API never returns stored keys - inputs start blank; placeholder shows
+  // whether a key is already saved (blank on save = keep the stored key)
+  [["kDoubao","doubao","Volcengine Ark API key (recommended)"],
+   ["kOpenai","openai","sk-..."],
+   ["kGemini","gemini","AIza..."]].forEach(([id,sub,ph])=>{
+    const el=$(id);el.value="";
+    el.placeholder=ai[sub]&&ai[sub].has_key?"Key saved - leave blank to keep it":ph;
+  });
   $("cfgDlg").showModal();
 }
 async function saveCfg(){
@@ -477,8 +496,12 @@ async function health(){
 function toast(msg,type){
   const d=document.createElement("div");
   d.className="toast "+(type||"");
-  const ic=type==="ok"?"✓":type==="err"?"✕":"ℹ";
-  d.innerHTML=`<span class="ic" style="color:var(--${type==="ok"?"ok":type==="err"?"err":"acc"});font-weight:800">${ic}</span><span>${msg}</span>`;
+  const ic=document.createElement("span");ic.className="ic";
+  ic.style.color=`var(--${type==="ok"?"ok":type==="err"?"err":"acc"})`;
+  ic.style.fontWeight="800";
+  ic.textContent=type==="ok"?"✓":type==="err"?"✕":"ℹ";
+  const tx=document.createElement("span");tx.textContent=msg;
+  d.append(ic,tx);
   $("toasts").appendChild(d);
   setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),320)},3000);
 }
