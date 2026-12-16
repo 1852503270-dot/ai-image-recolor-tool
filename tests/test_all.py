@@ -149,6 +149,7 @@ except Exception as e:
 print("===== HTTP =====")
 import requests  # noqa: E402
 U = "http://127.0.0.1:8766"
+os.environ.setdefault("NO_BROWSER", "1")  # the subprocess server must not open a browser
 proc = subprocess.Popen([sys.executable, str(BASE / "server.py")], cwd=str(BASE))
 up = False
 for _ in range(40):
@@ -225,23 +226,45 @@ gr = r.json()["results"][0]
 check("http/gray base error has guidance", gr["ok"] is False and
       ("dominant color" in gr.get("error", "") or "source color" in gr.get("error", "")), gr)
 
-# config read/write
-cfg = requests.get(f"{U}/api/config", timeout=10).json()
-cfg["ai"]["doubao"]["api_key"] = "test_key_123"
-r = requests.post(f"{U}/api/config", json=cfg, timeout=10)
-cfg2 = requests.get(f"{U}/api/config", timeout=10).json()
-check("http/config write & read", cfg2["ai"]["doubao"]["api_key"] == "test_key_123")
-cfg2["ai"]["doubao"]["api_key"] = ""
-requests.post(f"{U}/api/config", json=cfg2, timeout=10)  # restore
+# config API (masked read / empty-keeps-old write) + AI-without-key error path.
+# All mutations happen under a file-level backup so the user's real keys are
+# always restored afterwards - never wiped through the API.
+cfg_path = BASE / "config.json"
+_cfg_bak = cfg_path.read_bytes() if cfg_path.exists() else None
+try:
+    cfg = requests.get(f"{U}/api/config", timeout=10).json()
+    doubao = cfg["ai"]["doubao"]
+    requests.post(f"{U}/api/config", json={"ai": {"doubao": {"api_key": "test_key_123"}}}, timeout=10)
+    on_disk = json.loads(cfg_path.read_text(encoding="utf-8"))
+    requests.post(f"{U}/api/config", json={"ai": {"doubao": {"api_key": ""}}}, timeout=10)
+    on_disk2 = json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg2 = requests.get(f"{U}/api/config", timeout=10).json()
+    check("http/config masked read & empty-keeps-old write",
+          doubao.get("api_key") == "" and isinstance(doubao.get("has_key"), bool)
+          and on_disk["ai"]["doubao"]["api_key"] == "test_key_123"
+          and on_disk2["ai"]["doubao"]["api_key"] == "test_key_123"
+          and cfg2["ai"]["doubao"]["api_key"] == ""
+          and cfg2["ai"]["doubao"]["has_key"] is True,
+          {"get": doubao, "disk": on_disk["ai"]["doubao"], "disk2": on_disk2["ai"]["doubao"]})
 
-# AI engine without a key: clear error path
-r = requests.post(f"{U}/api/recolor",
-                  files={"files": ("f.jpg", open(paths["red.jpg"], "rb"), "image/jpeg")},
-                  data={"colors": json.dumps([{"name": "black", "hex": "#1A1A1A"}]),
-                        "engine": "ai", "mode": "full", "backend": "doubao"}, timeout=30)
-gr = r.json()["results"][0]
-check("http/AI without key errors clearly", gr["ok"] is False and
-      "API key" in gr.get("error", ""), gr)
+    # make sure no doubao key is configured for the next check
+    disk = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {"ai": {}}
+    disk.setdefault("ai", {}).setdefault("doubao", {})["api_key"] = ""
+    cfg_path.write_text(json.dumps(disk, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # AI engine without a key: clear error path
+    r = requests.post(f"{U}/api/recolor",
+                      files={"files": ("f.jpg", open(paths["red.jpg"], "rb"), "image/jpeg")},
+                      data={"colors": json.dumps([{"name": "black", "hex": "#1A1A1A"}]),
+                            "engine": "ai", "mode": "full", "backend": "doubao"}, timeout=30)
+    gr = r.json()["results"][0]
+    check("http/AI without key errors clearly", gr["ok"] is False and
+          "API key" in gr.get("error", ""), gr)
+finally:
+    if _cfg_bak is None:
+        cfg_path.unlink(missing_ok=True)
+    else:
+        cfg_path.write_bytes(_cfg_bak)
 
 # tolerance clamping at the boundary
 r = recolor_req([(paths["red.jpg"], "g.jpg")],
@@ -257,3 +280,5 @@ try:
 except Exception:
     proc.kill()
 _log.flush()
+if FAIL:
+    sys.exit(1)  # non-zero exit so CI notices failed checks

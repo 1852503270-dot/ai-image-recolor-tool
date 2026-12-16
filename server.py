@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Garment recolor tool - local web service."""
 import json
+import os
 import re
 from pathlib import Path
 
@@ -20,8 +21,20 @@ OUT_DIR.mkdir(exist_ok=True)
 IN_DIR.mkdir(exist_ok=True)
 
 
+def _default_config() -> dict:
+    """Minimal built-in fallback used when no config file exists at all."""
+    return {"port": 8766, "ai_backend": "doubao", "ai": {}}
+
+
 def load_config() -> dict:
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    """Load config.json; when it is missing, fall back to config.example.json,
+    else to built-in defaults. Never auto-creates a file."""
+    for path in (CONFIG_PATH, ROOT / "config.example.json"):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+    return _default_config()
 
 
 def save_config(cfg: dict):
@@ -49,15 +62,32 @@ def health():
 
 @app.get("/api/config")
 def get_config():
-    return load_config()
+    """Return the config with every ai.*.api_key masked (empty string) and a
+    has_key flag per backend, so keys never leave the server."""
+    cfg = load_config()
+    for backend in (cfg.get("ai") or {}).values():
+        if isinstance(backend, dict):
+            backend["has_key"] = bool(backend.get("api_key"))
+            backend["api_key"] = ""
+    return cfg
 
 
 @app.post("/api/config")
 def post_config(cfg: dict):
+    """Save config. An empty/missing ai.*.api_key keeps the stored value, so
+    a round-trip of the masked GET response can never wipe real keys."""
     old = load_config()
     merged = {**old, **{k: v for k, v in cfg.items() if k != "ai"}}
-    ai_old, ai_new = old.get("ai", {}), cfg.get("ai", {})
-    merged["ai"] = {k: {**ai_old.get(k, {}), **v} for k, v in ai_new.items()}
+    merged_ai = {k: dict(v) for k, v in (old.get("ai") or {}).items()}
+    for name, sub in (cfg.get("ai") or {}).items():
+        if not isinstance(sub, dict):
+            continue
+        sub = {k: v for k, v in sub.items() if k != "has_key"}
+        key = sub.get("api_key")
+        if not isinstance(key, str) or not key.strip():
+            sub.pop("api_key", None)  # empty/missing -> keep stored value
+        merged_ai[name] = {**merged_ai.get(name, {}), **sub}
+    merged["ai"] = merged_ai
     save_config(merged)
     return {"ok": True}
 
@@ -71,18 +101,26 @@ def safe_name(s: str, fallback: str) -> str:
     return s[:40]
 
 
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # keep in sync with the 20MB hint in static/index.html
+
+
 def _read_upload(f: UploadFile):
     """Return (decoded image, raw bytes)."""
-    raw = f.file.read()
+    raw = f.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise ValueError(f"image too large: {f.filename} "
+                         f"(limit is {MAX_UPLOAD_BYTES // (1024 * 1024)}MB)")
     data = np.frombuffer(raw, np.uint8)
     img = cv2.imdecode(data, cv2.IMREAD_UNCHANGED)
     if img is None:
         raise ValueError(f"cannot parse image: {f.filename} (jpg/png/webp supported)")
+    if img.ndim == 2:  # single-channel grayscale: normalize so channel indexing works downstream
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     return img, raw
 
 
 @app.post("/api/recolor")
-async def recolor(
+def recolor(  # sync on purpose: cv2 + blocking requests run in FastAPI's threadpool
     files: list[UploadFile] = File(...),
     colors: str = Form(...),          # JSON: [{"name": "army green", "hex": "#4B5320"}]
     engine: str = Form("local"),      # local / ai
@@ -110,7 +148,7 @@ async def recolor(
         src_url = None
         try:
             img, raw = _read_upload(f)
-            src_img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img[..., :3]
+            src_img = img[..., :3]
             ok, enc = cv2.imencode(".jpg", src_img, [cv2.IMWRITE_JPEG_QUALITY, 92])
             if not ok:
                 raise ValueError("image encoding failed")
@@ -158,5 +196,6 @@ if __name__ == "__main__":
     import webbrowser
 
     port = load_config().get("port", 8766)
-    webbrowser.open(f"http://127.0.0.1:{port}")
+    if os.environ.get("NO_BROWSER") != "1":  # set by tests/CI to avoid opening a browser
+        webbrowser.open(f"http://127.0.0.1:{port}")
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

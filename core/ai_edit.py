@@ -45,6 +45,18 @@ def _download(url: str) -> bytes:
     return r.content
 
 
+def _parse_json(r: requests.Response, backend: str) -> dict:
+    """Check the HTTP status before parsing, with readable errors for both
+    non-2xx responses and non-JSON error pages."""
+    if r.status_code // 100 != 2:
+        raise RuntimeError(f"{backend} API error {r.status_code}: {r.text[:200]}")
+    try:
+        return r.json()
+    except ValueError:
+        raise RuntimeError(f"{backend} returned non-JSON response "
+                           f"(HTTP {r.status_code}): {r.text[:200]}")
+
+
 def _doubao(img_bytes: bytes, prompt: str, cfg: dict) -> bytes:
     """Volcengine Ark Seedream image editing (images/generations + image param)."""
     payload = {
@@ -61,9 +73,7 @@ def _doubao(img_bytes: bytes, prompt: str, cfg: dict) -> bytes:
         headers={"Authorization": f"Bearer {cfg['api_key']}"},
         timeout=TIMEOUT,
     )
-    data = r.json()
-    if r.status_code != 200:
-        raise RuntimeError(f"Doubao API error: {data}")
+    data = _parse_json(r, "Doubao")
     item = (data.get("data") or [{}])[0]
     if item.get("b64_json"):
         return base64.b64decode(item["b64_json"])
@@ -81,9 +91,7 @@ def _openai(img_bytes: bytes, prompt: str, cfg: dict) -> bytes:
         headers={"Authorization": f"Bearer {cfg['api_key']}"},
         timeout=TIMEOUT,
     )
-    data = r.json()
-    if r.status_code != 200:
-        raise RuntimeError(f"OpenAI API error: {data}")
+    data = _parse_json(r, "OpenAI")
     b64 = (data.get("data") or [{}])[0].get("b64_json")
     if not b64:
         raise RuntimeError(f"OpenAI returned no image: {data}")
@@ -103,9 +111,7 @@ def _gemini(img_bytes: bytes, prompt: str, cfg: dict) -> bytes:
         }]
     }
     r = requests.post(url, json=payload, timeout=TIMEOUT)
-    data = r.json()
-    if r.status_code != 200:
-        raise RuntimeError(f"Gemini API error: {data}")
+    data = _parse_json(r, "Gemini")
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
     for p in parts:
         inline = p.get("inline_data") or {}

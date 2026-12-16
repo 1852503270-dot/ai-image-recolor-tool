@@ -10,6 +10,7 @@ data/
 output/
 uploads/
 demo_output/
+tests/result.txt
 *.db
 *.sqlite
 *.sqlite3
